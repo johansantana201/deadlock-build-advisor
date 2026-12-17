@@ -2,13 +2,17 @@
 
 A web app for me, a newer Deadlock player, that ranks which items counter the enemy heroes I'm facing and explains why each one helps.
 
-**Author:** Johan Santana · **Course:** CMP 464/343 Product 1
+**Author:** Johan Santana · **Course:** CMP 464/343 Product 1, evolved in Product 3
 
 ## Demo
 
+**Live:** https://deadlock-build-advisor.onrender.com
+
+> It runs on a free server that sleeps after about 15 minutes without visitors, so the first visit can take up to a minute while it wakes up.
+
 [▶ Watch the demo video (1 min)](docs/demo.mp4)
 
-Picking Abrams, Grey Talon and Vindicta as enemies. Knockdown ranks first: both Grey Talon and Vindicta fly (+3 each), and a matchup modifier adds +2 because Vindicta's flight is her most important ability.
+Picking Abrams, Grey Talon and Vindicta as enemies. Knockdown ranks first: both Grey Talon and Vindicta fly (+3 each), and a matchup modifier adds +3 because Vindicta's flight is her most important ability.
 
 ![Recommendations against Abrams, Grey Talon and Vindicta](docs/screenshots/recommendations.jpg)
 
@@ -72,8 +76,8 @@ I'm the player. Deadlock is the first MOBA game that I've played, so there are m
 - Select the main problem I'm having in the match
 - Enter my current items and souls, to skip owned items and show what's affordable
 - Heroes with more than one common build (e.g. weapon vs spirit Drifter)
-- Every hero and item in the game (the MVP covers 13 heroes and 23 items)
-- Deploy it online, and eventually an in-game overlay
+- Every hero and item in the game (it currently covers 13 heroes and 24 items)
+- An in-game overlay
 
 ### Not doing
 
@@ -96,15 +100,20 @@ I'm the player. Deadlock is the first MOBA game that I've played, so there are m
 | Server / API | Java 21 + Spring Boot (REST controllers, `JdbcTemplate`) | Java is the language I know best, and Spring Boot gives me a web server, JSON conversion and a database connection with little setup. I write plain SQL through `JdbcTemplate` because the scoring is one SQL query with joins. |
 | Data storage | PostgreSQL | The data is naturally relational: heroes have threats, items counter threats, and junction tables link them. SQL joins and `SUM` do the scoring in the database. |
 | Outside services | None | All hero, item and threat data is entered by me in `db/seed.sql`. |
-| Hosting / deploy | Runs locally for now | Deploying also needs a hosted PostgreSQL database. It's on the Later list, so the demo uses screenshots. |
+| Container | Docker (multi-stage `Dockerfile`) | Packages Java and the app into one image that runs the same on my PC and on the server. The first stage builds the jar with the JDK; the second runs it on a smaller image that only has the JRE. |
+| Hosting | Render (free web service) | Builds the `Dockerfile` straight from GitHub and redeploys on every push to `main`. Secrets (database URL, username, password) are environment variables in Render, not in the repo. |
+| Hosted database | Neon (free PostgreSQL) | Render's free database is deleted after 30 days; Neon's free tier isn't. It's in the same region as the app (US East, Ohio) to keep queries fast. |
 
 ### Architecture
 
 ```mermaid
 flowchart LR
   U["Me (browser)"] --> FE["Front end: index.html<br/>hero grid + results"]
-  FE -- "GET /api/heroes<br/>GET /api/recommendations?enemies=..." --> API["Back end: Spring Boot<br/>HeroController, RecommendationController"]
-  API -- "SQL query" --> DB[("PostgreSQL<br/>heroes, threats, items,<br/>hero_threats, item_threat_relationships,<br/>item_hero_modifiers")]
+  subgraph Render["Render: Docker container"]
+    API["Back end: Spring Boot<br/>HeroController, RecommendationController"]
+  end
+  FE -- "GET /api/heroes<br/>GET /api/recommendations?enemies=..." --> API
+  API -- "SQL query" --> DB[("Neon: PostgreSQL<br/>heroes, threats, items,<br/>hero_threats, item_threat_relationships,<br/>item_hero_modifiers")]
   DB -- "rows" --> API
   API -- "JSON" --> FE
 ```
@@ -164,7 +173,7 @@ Threats are general rules, and some heroes are exceptions. A matchup modifier (`
 | Item | Hero | Modifier | Why |
 |---|---|---|---|
 | Plated Armor | Abrams | −2 | Most of Abrams' weapon damage is melee, so plated armor does little against him |
-| Knockdown | Vindicta | +2 | Flight is Vindicta's most important ability and has a long cooldown |
+| Knockdown | Vindicta | +3 | Flight is Vindicta's most important ability and has a long cooldown |
 | Slowing Hex | Holliday | −1 | It doesn't stop her from using a jump pad that's already placed |
 
 Rule of thumb: if the same interaction applies to several heroes, it's a **threat**. If it applies to one hero's specific ability, it's a **modifier**.
@@ -187,7 +196,7 @@ Enemy team: **Grey Talon** (Flight, Spirit Burst, Soft Crowd Control) and **Vind
 
 | Item | Score | Why |
 |---|---|---|
-| Knockdown | 8 | Flight 3 (Grey Talon) + Flight 3 (Vindicta) + Vindicta modifier 2 |
+| Knockdown | 9 | Flight 3 (Grey Talon) + Flight 3 (Vindicta) + Vindicta modifier 3 |
 | Phantom Strike | 6 | Flight 3 (Grey Talon) + Flight 3 (Vindicta) |
 | Slowing Hex | 4 | Flight 2 (Grey Talon) + Flight 2 (Vindicta) |
 
@@ -205,6 +214,8 @@ The schema already has tables for these, but the score doesn't use them yet:
 ## Project Structure
 
 ```
+Dockerfile                    Builds the app into a Docker image (build stage + run stage)
+.dockerignore                 Keeps .env, target/ and other local files out of the image
 db/
   schema.sql                  Creates the tables
   seed.sql                    Fills them with heroes, items, threats and their relationships
@@ -228,3 +239,20 @@ Requirements: Java 21 and PostgreSQL.
    ./mvnw spring-boot:run
    ```
 4. Open http://localhost:8080.
+
+### With Docker
+
+Requirements: Docker, plus the database and `.env` from steps 1 and 2.
+
+```bash
+docker build -t deadlock-build-advisor .
+docker run --rm -p 8080:8080 --env-file .env -e DB_URL=jdbc:postgresql://host.docker.internal:5432/<your_db> deadlock-build-advisor
+```
+
+Inside a container, `localhost` means the container itself, so `host.docker.internal` points it at the database on your PC. `.dockerignore` keeps `.env` out of the image; `--env-file` passes the values in when the container starts.
+
+## Deployment
+
+1. **Neon** hosts the database. I ran `db/schema.sql` and `db/seed.sql` there once, and I rerun them whenever the seed changes.
+2. **Render** builds the `Dockerfile` from the `main` branch and redeploys on every push.
+3. Render passes `DB_URL`, `DB_USERNAME` and `DB_PASSWORD` to the container as environment variables. It also passes `PORT`, which `application.properties` reads with `server.port=${PORT:8080}`.
