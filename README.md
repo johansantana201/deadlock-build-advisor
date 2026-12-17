@@ -76,7 +76,7 @@ I'm the player. Deadlock is the first MOBA game that I've played, so there are m
 - Select the main problem I'm having in the match
 - Enter my current items and souls, to skip owned items and show what's affordable
 - Heroes with more than one common build (e.g. weapon vs spirit Drifter)
-- Every hero and item in the game (the MVP covers 13 heroes and 23 items)
+- Every hero and item in the game (it currently covers 13 heroes and 24 items)
 - An in-game overlay
 
 ### Not doing

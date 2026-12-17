@@ -26,7 +26,7 @@ VALUES ('Healbane', 1600), ('Toxic Bullets', 3200),
 	   ('Plated Armor', 6400), ('Indomitable', 6400),
 	   ('Tankbuster', 3200), ('Decay', 3200),
 	   ('Armor Piercer', 6400), ('Weakening Headshot', 1600),
-	   ('Crippling Headshot', 6400);
+	   ('Crippling Headshot', 6400), ('Counterspell', 3200);
 
 INSERT INTO threats(name, description)
 VALUES ('High Sustain', 'Enemy has high self healing, shielding, or is receiving external healing'),
@@ -149,7 +149,12 @@ FROM (VALUES
              ('Armor Piercer', 'High Health', 3, 'Cuts through bullet resists that make tanky enemies hard to kill'),
              ('Weakening Headshot', 'High Health', 2, 'Headshots reduce the target''s bullet resist for your team'),
              ('Crippling Headshot', 'High Health', 3, 'Headshots heavily reduce both bullet and spirit resists'),
-			 ('Crippling Headshot', 'High Sustain', 3, 'Reduces incoming healing upon landing a headshot'))
+			 ('Crippling Headshot', 'High Sustain', 3, 'Reduces incoming healing upon landing a headshot'),
+
+			 -- Ability parry
+			 ('Counterspell', 'Spirit Burst', 3, 'A well-timed activation blocks the enemy''s abilities, cancelling a spirit combo'),
+			 ('Counterspell', 'Hard Crowd Control', 2, 'Blocks ability-based stuns and displacements if timed before they land'),
+			 ('Counterspell', 'Soft Crowd Control', 1, 'Can block an ability that slows or silences, but only during the short activation'))
      AS v(item_name, threat_name, effectiveness, reason)
 JOIN items i ON i.name = v.item_name
 JOIN threats t ON t.name = v.threat_name;
