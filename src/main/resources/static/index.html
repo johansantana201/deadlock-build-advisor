@@ -127,12 +127,35 @@
 		.chip.matchup.positive { background: #1f3326; }
 		.chip.matchup.negative { background: #3a2023; }
 		.chip.matchup.negative .points { color: #ff8a80; }
+		.chip.synergy { background: #1f2a3a; }
+		.chip.synergy .points { color: #8ab4ff; }
+
+		/* My hero picker */
+		.my-hero { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+		.my-hero label { font-weight: 600; }
+		.my-hero select {
+			background: #24212a;
+			color: #ece8e1;
+			border: 2px solid #36323e;
+			border-radius: 6px;
+			padding: 6px 10px;
+			font-size: 1rem;
+		}
+		.section-label { font-weight: 600; margin: 18px 0 0; }
 	</style>
 </head>
 <body>
 	<h1>Deadlock Build Advisor</h1>
 	<p class="subtitle">Pick up to 6 enemy heroes to see which items counter them best.</p>
 
+	<div class="my-hero">
+		<label for="my-hero">My hero</label>
+		<select id="my-hero">
+			<option value="">Any (optional)</option>
+		</select>
+	</div>
+
+	<p class="section-label">Enemy heroes</p>
 	<div id="heroes" class="heroes"></div>
 	<div class="controls">
 		<button id="recommend">Recommend items</button>
@@ -147,6 +170,7 @@
 		const count = document.getElementById('count');
 		const message = document.getElementById('message');
 		const results = document.getElementById('results');
+		const myHeroSelect = document.getElementById('my-hero');
 
 		// "Grey Talon" -> "/images/heroes/grey-talon.webp"
 		function portraitUrl(name) {
@@ -186,15 +210,28 @@
 				name.textContent = hero.name;
 				card.append(checkbox, portrait(hero.name, false), name);
 				heroesDiv.append(card);
+
+				// The same hero also goes in the "My hero" dropdown
+				const option = document.createElement('option');
+				option.value = hero.name;
+				option.textContent = hero.name;
+				myHeroSelect.append(option);
 			}
 		}
 
-		// Show how many heroes are picked, and lock the rest once 6 are picked
+		// Show how many heroes are picked, and lock the rest once 6 are picked.
+		// My own hero can't also be an enemy, so its card is unticked and locked.
 		function updateSelection() {
+			const myHero = myHeroSelect.value;
 			const boxes = heroesDiv.querySelectorAll('input');
+			for (const box of boxes) {
+				if (box.value === myHero) {
+					box.checked = false;
+				}
+			}
 			const picked = heroesDiv.querySelectorAll('input:checked').length;
 			for (const box of boxes) {
-				box.disabled = !box.checked && picked >= MAX_ENEMIES;
+				box.disabled = box.value === myHero || (!box.checked && picked >= MAX_ENEMIES);
 			}
 			count.textContent = picked + ' / ' + MAX_ENEMIES + ' selected';
 		}
@@ -241,7 +278,8 @@
 				row.className = 'hero-reasons';
 				const heroName = document.createElement('span');
 				heroName.className = 'hero-name';
-				heroName.textContent = hero;
+				// Synergy reasons are about my own hero, not an enemy
+				heroName.textContent = reasons[0].kind === 'synergy' ? hero + ' (you)' : hero;
 				row.append(portrait(hero, true), heroName, ...reasons.map(reasonChip));
 				card.append(row);
 			}
@@ -259,15 +297,21 @@
 			}
 
 			const params = new URLSearchParams({ enemies: enemies.join(',') });
+			const myHero = myHeroSelect.value;
+			if (myHero) {
+				params.set('myHero', myHero);
+			}
 			const response = await fetch('/api/recommendations?' + params);
 			const recommendations = await response.json();
 
 			recommendations.forEach((recommendation, index) => {
 				results.append(resultCard(recommendation, index + 1));
 			});
-			message.textContent = recommendations.length + ' items ranked against ' + enemies.join(', ');
+			message.textContent = recommendations.length + ' items ranked against ' + enemies.join(', ')
+				+ (myHero ? ', playing as ' + myHero : '');
 		}
 
+		myHeroSelect.addEventListener('change', updateSelection);
 		document.getElementById('recommend').addEventListener('click', recommend);
 		loadHeroes();
 	</script>
