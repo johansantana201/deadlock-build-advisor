@@ -59,7 +59,7 @@ I'm the player. Deadlock is the first MOBA game that I've played, so there are m
 | A ranked list of counter items, with the reasons for each item grouped by enemy hero | Actionable options without manually comparing every item in the shop, and it teaches me *why* an item counters a hero. | MVP (built) |
 | Each item's cost, with the cheaper item ranked first when two items tie | Helps me pick a counter I can afford sooner. | MVP (built) |
 | Matchup modifiers: hero-specific exceptions to the general rules | Recommendations reflect real game knowledge, not just broad categories. | MVP (built) |
-| Enter my own hero | Items that fit my hero's build rank higher. | Later |
+| Pick my own hero (optional) | Counter items that top players also buy on my hero rank higher, so the advice fits my build. | Product 3 (built) |
 | Select the main problem I'm experiencing | Describe what's going wrong instead of relying only on enemy heroes. | Later |
 | Enter my current items and souls | Skip items I already own and show what's affordable now. | Later |
 | Live match tracking | Dynamically update the recommended items based on the match state | Later |
@@ -70,9 +70,13 @@ I'm the player. Deadlock is the first MOBA game that I've played, so there are m
 - Get a ranked list of counter items with the reason each one helps, grouped by enemy hero.
 - See each item's cost, with the cheaper item first on a tie.
 
+### Product 3
+
+- Deployed online with Docker, Render and Neon.
+- Optionally pick my own hero, so counter items that fit my hero rank higher.
+
 ### Later
 
-- Enter my own hero, so items that fit my build rank higher (the `item_hero_synergies` table already exists)
 - Select the main problem I'm having in the match
 - Enter my current items and souls, to skip owned items and show what's affordable
 - Heroes with more than one common build (e.g. weapon vs spirit Drifter)
@@ -113,13 +117,13 @@ flowchart LR
     API["Back end: Spring Boot<br/>HeroController, RecommendationController"]
   end
   FE -- "GET /api/heroes<br/>GET /api/recommendations?enemies=..." --> API
-  API -- "SQL query" --> DB[("Neon: PostgreSQL<br/>heroes, threats, items,<br/>hero_threats, item_threat_relationships,<br/>item_hero_modifiers")]
+  API -- "SQL query" --> DB[("Neon: PostgreSQL<br/>heroes, threats, items,<br/>hero_threats, item_threat_relationships,<br/>item_hero_modifiers, item_hero_synergies")]
   DB -- "rows" --> API
   API -- "JSON" --> FE
 ```
 
 1. When the page loads, it calls `GET /api/heroes` and draws one card per hero.
-2. When I pick enemies and click **Recommend items**, it calls `GET /api/recommendations?enemies=Grey Talon,Vindicta`.
+2. When I pick enemies (and optionally my own hero) and click **Recommend items**, it calls `GET /api/recommendations?enemies=Grey Talon,Mina&myHero=Vindicta`.
 3. `RecommendationController` runs the scoring query in PostgreSQL, groups the rows by item, and returns JSON.
 4. The page draws one card per item, with its score and reasons.
 
@@ -186,9 +190,25 @@ For a given enemy team:
 2. Find every item that counters each of those threats.
 3. Add up the effectiveness for each item. If two enemies bring the same threat, the item counts for both, so items that answer several enemies rank higher.
 4. Add any matchup modifiers for those enemies.
-5. Drop items with a score of 0 or less, then sort by score, highest first. Ties go to the cheaper item.
+5. If I picked my own hero, add its hero synergy points (see below).
+6. Drop items whose counter points (steps 3 and 4) are 0 or less, then sort by the total score, highest first. Ties go to the cheaper item.
 
-The query lives in [`RecommendationController.java`](src/main/java/com/johan/deadlock_build_advisor/recommendation/RecommendationController.java). A version you can run directly in pgAdmin is in [`db/queries/recommend_items.sql`](db/queries/recommend_items.sql).
+The query lives in [`RecommendationController.java`](src/main/java/com/johan/deadlock_build_advisor/recommendation/RecommendationController.java). A version you can run directly in pgAdmin is in [`db/queries/recommend_items.sql`](db/queries/recommend_items.sql); it doesn't include hero synergy.
+
+### Hero synergy
+
+Picking my own hero adds points to counter items that strong players also buy on that hero (`item_hero_synergies`). The points come from [buildlocker.gg](https://buildlocker.gg)'s "Common Eternus Items" pages: how often the top 2% of ranked players (about 10,000 matches per hero) end a game with that item. Collected on 2026-12-16.
+
+| Points | Bought in |
+|---|---|
+| +3 | 60% or more of games |
+| +2 | 30–59% |
+| +1 | 15–29% |
+| none | under 15% |
+
+Synergy only reorders counter items. An item that doesn't counter any enemy is never added just because it fits my hero.
+
+Example: enemies **Grey Talon** and **Mina**. Counterspell scores 7 from Spirit Burst and Soft Crowd Control. Playing as **Vindicta** adds +3, because 68% of top Vindicta players buy it, so it rises from third to first with 10.
 
 ### Example
 
@@ -206,9 +226,8 @@ The score represents how relevant an item is in the given matchup, not one objec
 
 ### Not used in scoring yet
 
-The schema already has tables for these, but the score doesn't use them yet:
+The schema already has a table for this, but the score doesn't use it yet:
 
-- **Hero synergy** (`item_hero_synergies`): how well an item fits the player's own hero, from 1 to 3.
 - **Upgrade chains** (`item_components`): which items an upgrade is built from.
 
 ## Project Structure
@@ -219,6 +238,8 @@ Dockerfile                    Builds the app into a Docker image (build stage + 
 db/
   schema.sql                  Creates the tables
   seed.sql                    Fills them with heroes, items, threats and their relationships
+  seed_synergies.sql          Hero synergy rows from top 2% match data (run after seed.sql)
+  patches/                    One-off changes for databases seeded before a seed change
   queries/recommend_items.sql The scoring query, for running in pgAdmin
 src/main/java/com/johan/deadlock_build_advisor/
   hero/                       GET /api/heroes
@@ -232,7 +253,7 @@ src/main/resources/
 
 Requirements: Java 21 and PostgreSQL.
 
-1. Create a database, then run `db/schema.sql` and then `db/seed.sql` in it (e.g. in pgAdmin's Query Tool).
+1. Create a database, then run `db/schema.sql`, `db/seed.sql` and `db/seed_synergies.sql` in it, in that order (e.g. in pgAdmin's Query Tool).
 2. Copy `.env.example` to `.env` and fill in your database URL, username and password. `.env` is gitignored, so your password never ends up in the repo.
 3. Start the app:
    ```bash
