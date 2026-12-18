@@ -12,7 +12,7 @@ A web app for me, a newer Deadlock player, that ranks which items counter the en
 
 Picking Abrams, Grey Talon and Vindicta as enemies. Knockdown ranks first: both Grey Talon and Vindicta fly (+3 each), and a matchup modifier adds +3 because Vindicta's flight is her most important ability.
 
-![Recommendations against Abrams, Grey Talon and Vindicta](docs/screenshots/recommendations.jpg)
+![Recommendations against Abrams, Shiv and Victor, playing as Venator](docs/screenshots/recommendations.png)
 
 ## 1. About Me (the User)
 
