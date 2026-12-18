@@ -4,70 +4,218 @@
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Deadlock Build Advisor</title>
+	<!-- Bebas Neue: tall condensed display font for titles and hero names.
+	     Barlow / Barlow Condensed: readable text and compact item rows. -->
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 	<style>
-		body {
-			font-family: system-ui, sans-serif;
-			background: #16141a;
-			color: #ece8e1;
-			max-width: 900px;
-			margin: 0 auto;
-			padding: 24px 16px;
+		/* Colors taken from the Deadlock logo: a soft black and a warm beige */
+		:root {
+			--bg: #1a1917;
+			--panel: rgba(32, 30, 27, 0.88);
+			--panel-hover: rgba(44, 41, 37, 0.92);
+			--line: #3b3732;
+			--beige: #e9dcc3;
+			--beige-dim: #a99f8c;
+			--good: #8fc27a;
+			--bad: #e08a7a;
+			--synergy: #c9b07a;
 		}
-		h1 { margin-bottom: 4px; }
-		.subtitle { color: #a8a29a; margin-top: 0; }
 
-		/* Hero picker */
+		* { box-sizing: border-box; }
+
+		body {
+			margin: 0;
+			font-family: 'Barlow', system-ui, sans-serif;
+			color: var(--beige);
+			background-color: var(--bg);
+			/* Greenwich map art behind a dark fade, so text stays readable.
+			   "fixed" keeps the picture still while the page scrolls. */
+			background-image:
+				linear-gradient(180deg, rgba(26, 25, 23, 0.55) 0%, rgba(26, 25, 23, 0.85) 50%, rgba(26, 25, 23, 0.96) 100%),
+				url('/images/bg-greenwich.webp');
+			background-size: cover;
+			background-position: center top;
+			background-attachment: fixed;
+			min-height: 100vh;
+		}
+
+		.page { max-width: 1000px; margin: 0 auto; padding: 32px 16px 48px; }
+
+		h1 {
+			font-family: 'Bebas Neue', sans-serif;
+			font-weight: 400;
+			font-size: 3rem;
+			letter-spacing: 0.04em;
+			margin: 0;
+			line-height: 1;
+		}
+		.subtitle { color: var(--beige-dim); margin: 6px 0 0; }
+
+		.section-label {
+			font-family: 'Bebas Neue', sans-serif;
+			font-size: 1.4rem;
+			letter-spacing: 0.06em;
+			margin: 24px 0 8px;
+		}
+
+		/* ---------- My hero dropdown (custom, so each option can show an icon) ---------- */
+		.my-hero { position: relative; display: inline-block; margin-top: 4px; }
+		.picker-button {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			min-width: 240px;
+			background: var(--panel);
+			color: var(--beige);
+			border: 1px solid var(--line);
+			border-radius: 6px;
+			padding: 6px 12px 6px 6px;
+			font: 500 1.05rem 'Barlow', sans-serif;
+			cursor: pointer;
+		}
+		.picker-button:hover { background: var(--panel-hover); }
+		.picker-button .caret { margin-left: auto; color: var(--beige-dim); }
+		.picker-list {
+			position: absolute;
+			top: calc(100% + 4px);
+			left: 0;
+			z-index: 20;
+			width: 100%;
+			max-height: 360px;
+			overflow-y: auto;
+			margin: 0;
+			padding: 4px 0;
+			list-style: none;
+			background: #222120;
+			border: 1px solid var(--line);
+			border-radius: 6px;
+			box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+		}
+		.picker-list[hidden] { display: none; }
+		.picker-option {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			padding: 6px 12px;
+			font-size: 1.05rem;
+			cursor: pointer;
+		}
+		.picker-option:hover, .picker-option.active { background: #2e2c29; }
+		.picker-option .check { margin-left: auto; visibility: hidden; }
+		.picker-option[aria-selected="true"] .check { visibility: visible; }
+		.hero-icon { width: 32px; height: 32px; flex: none; }
+		.hero-icon.none {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			border: 1px dashed var(--beige-dim);
+			border-radius: 50%;
+			color: var(--beige-dim);
+			font-size: 0.8rem;
+		}
+
+		/* ---------- Enemy hero cards (tall portrait cards with the name across the bottom) ---------- */
+		/* 12 cards per row, like the in-game hero picker: all 46 heroes fit in 4 rows */
 		.heroes {
 			display: grid;
-			grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-			gap: 10px;
-			margin: 16px 0;
+			grid-template-columns: repeat(12, 1fr);
+			gap: 6px;
+		}
+		@media (max-width: 760px) {
+			.heroes { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
 		}
 		.hero-card {
 			position: relative;
-			display: flex;
-			flex-direction: column;
-			align-items: center;
-			gap: 6px;
-			background: #24212a;
-			border: 2px solid #36323e;
-			border-radius: 8px;
-			padding: 10px 6px;
+			display: block; /* a <label> is inline by default, and inline boxes ignore aspect-ratio */
+			aspect-ratio: 0.62; /* tall and narrow, like the in-game cards */
+			overflow: hidden;
+			border: 2px solid var(--line);
+			border-radius: 4px;
+			/* Each card gets a muted backdrop color behind the cut-out portrait */
+			background: linear-gradient(180deg, #4a443c 0%, #2a2724 100%);
 			cursor: pointer;
-			text-align: center;
+			transition: border-color 0.12s, transform 0.12s;
 		}
+		.hero-card:hover { border-color: var(--beige-dim); transform: translateY(-2px); }
 		.hero-card input { position: absolute; opacity: 0; pointer-events: none; }
-		.hero-card:has(input:checked) { border-color: #d9a441; background: #2f2a22; }
-		.hero-card:has(input:disabled) { opacity: 0.4; cursor: not-allowed; }
-		.portrait {
-			width: 64px;
-			height: 64px;
-			border-radius: 50%;
+		.hero-card img {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
 			object-fit: cover;
-			/* The portraits are taller than wide with the face near the top,
-			   so crop from the top instead of the middle */
-			object-position: center 15%;
-			background: #36323e;
+			object-position: center top;
+			transition: opacity 0.15s;
+		}
+		/* The gloat portrait sits on top of the normal one, hidden until hover */
+		.hero-card img.gloat { opacity: 0; }
+		.hero-card:hover img.gloat { opacity: 1; }
+		/* The gloat PNG has a see-through background, so hide the normal portrait behind it.
+		   :has(img.gloat) means this only happens when the gloat image actually loaded. */
+		.hero-card:hover:has(img.gloat) .art { opacity: 0; }
+		/* A locked card (my own hero, or 6 already picked) never swaps */
+		.hero-card:has(input:disabled) img.gloat { opacity: 0; }
+		.hero-card:has(input:disabled) .art { opacity: 1; }
+		.hero-card .initials {
+			position: absolute;
+			inset: 0;
 			display: flex;
 			align-items: center;
 			justify-content: center;
-			font-weight: 700;
-			font-size: 1.3rem;
-			color: #a8a29a;
+			font: 2rem 'Bebas Neue', sans-serif;
+			color: var(--beige-dim);
 		}
-		.portrait.small { width: 28px; height: 28px; font-size: 0.75rem; }
-
-		/* Description shown when hovering a hero card.
-		   It sits below the card and spans the card's own width, so it never runs off the page */
-		.hero-card[data-description]:hover::after {
-			content: attr(data-description);
+		.hero-card .name {
 			position: absolute;
-			top: calc(100% + 8px);
 			left: 0;
 			right: 0;
-			background: #0d0c10;
-			border: 1px solid #d9a441;
-			border-radius: 6px;
+			bottom: 0;
+			z-index: 1;
+			padding: 14px 2px 4px;
+			background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.85) 55%);
+			font: 1.05rem/0.9 'Bebas Neue', sans-serif;
+			letter-spacing: 0.04em;
+			text-align: center;
+			text-transform: uppercase;
+			color: #f4ecdc;
+			text-shadow: 0 1px 2px #000;
+		}
+		.hero-card:has(input:checked) {
+			border-color: var(--beige);
+			box-shadow: 0 0 0 2px var(--beige), 0 0 18px rgba(233, 220, 195, 0.35);
+		}
+		.hero-card:has(input:checked)::before {
+			content: '\2713';
+			position: absolute;
+			top: 4px;
+			right: 4px;
+			z-index: 2;
+			width: 22px;
+			height: 22px;
+			border-radius: 50%;
+			background: var(--beige);
+			color: var(--bg);
+			font-weight: 700;
+			font-size: 0.85rem;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+		.hero-card:has(input:disabled) { filter: grayscale(1); opacity: 0.35; cursor: not-allowed; transform: none; }
+
+		/* Description shown when hovering a hero card, as a tooltip under the card */
+		.hero-wrap { position: relative; }
+		.hero-wrap[data-description]:hover::after {
+			content: attr(data-description);
+			position: absolute;
+			top: calc(100% + 6px);
+			left: 0;
+			width: max(100%, 220px);
+			background: #121110;
+			border: 1px solid var(--beige-dim);
+			border-radius: 4px;
 			padding: 8px 10px;
 			font-size: 0.85rem;
 			line-height: 1.35;
@@ -75,94 +223,103 @@
 			pointer-events: none;
 		}
 
-		.controls { display: flex; align-items: center; gap: 16px; }
-		#count { color: #a8a29a; }
-		button {
-			background: #d9a441;
-			color: #16141a;
+		/* ---------- Button row ---------- */
+		.controls { display: flex; align-items: center; gap: 16px; margin-top: 18px; }
+		#count { color: var(--beige-dim); }
+		button.primary {
+			background: var(--beige);
+			color: var(--bg);
 			border: none;
-			border-radius: 6px;
-			padding: 10px 18px;
-			font-size: 1rem;
-			font-weight: 600;
+			border-radius: 4px;
+			padding: 10px 22px;
+			font: 1.35rem 'Bebas Neue', sans-serif;
+			letter-spacing: 0.06em;
 			cursor: pointer;
 		}
-		#message { color: #a8a29a; }
+		button.primary:hover { background: #f6ecd8; }
+		#message { color: var(--beige-dim); margin: 14px 0 8px; }
 
-		/* Results */
-		.result {
-			background: #1e1b23;
-			border: 1px solid #36323e;
-			border-radius: 8px;
-			padding: 14px 16px;
-			margin-bottom: 12px;
-		}
-		.result-head { display: flex; align-items: baseline; gap: 12px; }
-		.rank { color: #a8a29a; font-weight: 600; }
-		.item-name { font-size: 1.25rem; font-weight: 700; }
-		.cost { color: #a8a29a; }
-		.score {
-			margin-left: auto;
-			background: #d9a441;
-			color: #16141a;
-			font-weight: 700;
-			border-radius: 6px;
-			padding: 2px 10px;
-		}
-		.hero-reasons {
-			display: flex;
-			flex-wrap: wrap;
+		/* ---------- Results: one compact row per item ---------- */
+		.results { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+		.results:empty { display: none; }
+		.results-head, .result {
+			display: grid;
+			grid-template-columns: 30px 44px 190px 1fr 56px;
 			align-items: center;
-			gap: 8px;
-			margin-top: 10px;
+			column-gap: 12px;
+			padding: 8px 14px;
 		}
-		.hero-name { font-size: 1.05rem; font-weight: 700; min-width: 100px; }
-		.chip {
-			background: #2c2833;
-			border-radius: 999px;
-			padding: 3px 10px;
-			font-size: 0.85rem;
+		.results-head {
+			background: rgba(18, 17, 16, 0.92);
+			color: var(--beige-dim);
+			font: 600 0.85rem 'Barlow Condensed', sans-serif;
+			letter-spacing: 0.1em;
+			text-transform: uppercase;
 		}
-		.chip .points { color: #d9a441; font-weight: 700; }
-		.chip.matchup.positive { background: #1f3326; }
-		.chip.matchup.negative { background: #3a2023; }
-		.chip.matchup.negative .points { color: #ff8a80; }
-		.chip.synergy { background: #1f2a3a; }
-		.chip.synergy .points { color: #8ab4ff; }
+		.results-head .right { text-align: right; }
+		.result { background: var(--panel); border-top: 1px solid rgba(255, 255, 255, 0.04); }
+		.result:nth-child(odd) { background: rgba(38, 36, 32, 0.9); }
+		.result:hover { background: var(--panel-hover); }
+		.rank { color: var(--beige-dim); font: 600 1rem 'Barlow Condensed', sans-serif; }
+		.item-icon { width: 44px; height: 44px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+		.item-text { display: flex; flex-direction: column; line-height: 1.1; }
+		.item-name { font: 700 1.2rem 'Barlow Condensed', sans-serif; }
+		.cost { color: var(--beige-dim); font: 500 0.85rem 'Barlow Condensed', sans-serif; }
+		.score {
+			justify-self: end;
+			font: 700 1.5rem 'Barlow Condensed', sans-serif;
+		}
 
-		/* My hero picker */
-		.my-hero { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
-		.my-hero label { font-weight: 600; }
-		.my-hero select {
-			background: #24212a;
-			color: #ece8e1;
-			border: 2px solid #36323e;
-			border-radius: 6px;
-			padding: 6px 10px;
-			font-size: 1rem;
+		/* Reasons: grouped by hero, small and inline so a row stays short */
+		.reasons { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+		.hero-reasons { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+		.hero-reasons .hero-icon { width: 22px; height: 22px; }
+		.hero-reasons .hero-name { font: 600 0.9rem 'Barlow Condensed', sans-serif; margin-right: 2px; }
+		.chip {
+			background: rgba(255, 255, 255, 0.06);
+			border: 1px solid rgba(255, 255, 255, 0.06);
+			border-radius: 3px;
+			padding: 1px 7px;
+			font: 500 0.82rem 'Barlow Condensed', sans-serif;
+			color: #d6cbb5;
 		}
-		.section-label { font-weight: 600; margin: 18px 0 0; }
+		.chip .points { color: var(--beige); font-weight: 700; }
+		.chip.matchup.positive .points { color: var(--good); }
+		.chip.matchup.negative { background: rgba(224, 138, 122, 0.1); }
+		.chip.matchup.negative .points { color: var(--bad); }
+		.chip.synergy { border-color: rgba(201, 176, 122, 0.45); }
+		.chip.synergy .points { color: var(--synergy); }
+
+		/* Narrow screens: drop the rank column and let reasons go under the name */
+		@media (max-width: 640px) {
+			.results-head { display: none; }
+			.result { grid-template-columns: 44px 1fr 44px; row-gap: 6px; }
+			.rank { display: none; }
+			.reasons { grid-column: 1 / -1; }
+		}
 	</style>
 </head>
 <body>
-	<h1>Deadlock Build Advisor</h1>
-	<p class="subtitle">Pick up to 6 enemy heroes to see which items counter them best.</p>
+	<main class="page">
+		<h1>Deadlock Build Advisor</h1>
+		<p class="subtitle">Pick up to 6 enemy heroes to see which items counter them best.</p>
 
-	<div class="my-hero">
-		<label for="my-hero">My hero</label>
-		<select id="my-hero">
-			<option value="">Any (optional)</option>
-		</select>
-	</div>
+		<p class="section-label">My hero <span class="subtitle">(optional)</span></p>
+		<div class="my-hero" id="my-hero">
+			<button type="button" class="picker-button" id="my-hero-button"
+					aria-haspopup="listbox" aria-expanded="false"></button>
+			<ul class="picker-list" id="my-hero-list" role="listbox" hidden></ul>
+		</div>
 
-	<p class="section-label">Enemy heroes</p>
-	<div id="heroes" class="heroes"></div>
-	<div class="controls">
-		<button id="recommend">Recommend items</button>
-		<span id="count">0 / 6 selected</span>
-	</div>
-	<p id="message"></p>
-	<div id="results"></div>
+		<p class="section-label">Enemy heroes</p>
+		<div id="heroes" class="heroes"></div>
+		<div class="controls">
+			<button id="recommend" class="primary">Recommend items</button>
+			<span id="count">0 / 6 selected</span>
+		</div>
+		<p id="message"></p>
+		<div id="results" class="results"></div>
+	</main>
 
 	<script>
 		const MAX_ENEMIES = 6;
@@ -170,59 +327,136 @@
 		const count = document.getElementById('count');
 		const message = document.getElementById('message');
 		const results = document.getElementById('results');
-		const myHeroSelect = document.getElementById('my-hero');
+		const pickerButton = document.getElementById('my-hero-button');
+		const pickerList = document.getElementById('my-hero-list');
 
-		// "Grey Talon" -> "/images/heroes/grey-talon.webp"
-		function portraitUrl(name) {
-			return '/images/heroes/' + name.toLowerCase().replaceAll(' ', '-') + '.webp';
+		// The hero I'm playing; '' means none picked
+		let myHero = '';
+
+		// "Grey Talon" -> "grey-talon", "Enchanter's Emblem" -> "enchanters-emblem"
+		function slug(name) {
+			return name.toLowerCase().replaceAll("'", '').replaceAll(' ', '-');
 		}
 
-		// Hero portrait, or the hero's initials if the image file is missing
-		function portrait(name, small) {
+		// An <img>, or the name's initials if the image file is missing
+		function image(src, name, className) {
 			const img = document.createElement('img');
-			img.className = small ? 'portrait small' : 'portrait';
-			img.src = portraitUrl(name);
+			img.className = className;
+			img.src = src;
 			img.alt = name;
 			img.addEventListener('error', () => {
-				const fallback = document.createElement('div');
-				fallback.className = img.className;
+				const fallback = document.createElement('span');
+				fallback.className = className + ' initials';
 				fallback.textContent = name.split(' ').map(word => word[0]).join('');
 				img.replaceWith(fallback);
 			});
 			return img;
 		}
+		const heroIcon = name => image('/images/heroes/' + slug(name) + '-icon.webp', name, 'hero-icon');
+		const heroCardArt = name => image('/images/heroes/' + slug(name) + '-card.png', name, 'art');
+		// Gloat portrait shown on hover. If it's missing, just leave it out.
+		function heroGloat(name) {
+			const img = document.createElement('img');
+			img.className = 'gloat';
+			img.src = '/images/heroes/' + slug(name) + '-gloat.png';
+			img.alt = '';
+			img.loading = 'lazy';
+			img.addEventListener('error', () => img.remove());
+			return img;
+		}
+		const itemIcon = name => image('/images/items/' + slug(name) + '.webp', name, 'item-icon');
 
-		// Build one card per hero from GET /api/heroes
+		// ---------- My hero dropdown ----------
+		// One option per hero, with its icon. The first option clears the pick.
+		function addPickerOption(value, label, icon) {
+			const option = document.createElement('li');
+			option.className = 'picker-option';
+			option.setAttribute('role', 'option');
+			option.dataset.value = value;
+			const text = document.createElement('span');
+			text.textContent = label;
+			const check = document.createElement('span');
+			check.className = 'check';
+			check.textContent = '\u2713';
+			option.append(icon, text, check);
+			option.addEventListener('click', () => {
+				chooseMyHero(value);
+				closePicker();
+			});
+			pickerList.append(option);
+		}
+
+		function noHeroIcon() {
+			const none = document.createElement('span');
+			none.className = 'hero-icon none';
+			none.textContent = '?';
+			return none;
+		}
+
+		// Remember the pick, show it on the button, tick it in the list, and lock that enemy card
+		function chooseMyHero(value) {
+			myHero = value;
+			pickerButton.replaceChildren(
+				value ? heroIcon(value) : noHeroIcon(),
+				document.createTextNode(value || 'Any hero'),
+				Object.assign(document.createElement('span'), { className: 'caret', textContent: '\u25BE' })
+			);
+			for (const option of pickerList.children) {
+				option.setAttribute('aria-selected', option.dataset.value === value);
+			}
+			updateSelection();
+		}
+
+		function openPicker() {
+			pickerList.hidden = false;
+			pickerButton.setAttribute('aria-expanded', 'true');
+		}
+		function closePicker() {
+			pickerList.hidden = true;
+			pickerButton.setAttribute('aria-expanded', 'false');
+		}
+		pickerButton.addEventListener('click', () => pickerList.hidden ? openPicker() : closePicker());
+		// Close when clicking anywhere else, or pressing Escape
+		document.addEventListener('click', event => {
+			if (!document.getElementById('my-hero').contains(event.target)) closePicker();
+		});
+		document.addEventListener('keydown', event => {
+			if (event.key === 'Escape') closePicker();
+		});
+
+		// ---------- Enemy hero cards ----------
+		// Build one card per hero from GET /api/heroes, and fill the dropdown with the same heroes
 		async function loadHeroes() {
 			const response = await fetch('/api/heroes');
 			const heroes = await response.json();
+			addPickerOption('', 'Any hero', noHeroIcon());
 			for (const hero of heroes) {
+				const wrap = document.createElement('div');
+				wrap.className = 'hero-wrap';
+				if (hero.description) {
+					wrap.dataset.description = hero.description;
+				}
 				const card = document.createElement('label');
 				card.className = 'hero-card';
-				if (hero.description) {
-					card.dataset.description = hero.description;
-				}
 				const checkbox = document.createElement('input');
 				checkbox.type = 'checkbox';
 				checkbox.value = hero.name;
 				checkbox.addEventListener('change', updateSelection);
 				const name = document.createElement('span');
+				name.className = 'name';
 				name.textContent = hero.name;
-				card.append(checkbox, portrait(hero.name, false), name);
-				heroesDiv.append(card);
+				card.append(checkbox, heroCardArt(hero.name), heroGloat(hero.name), name);
+				wrap.append(card);
+				heroesDiv.append(wrap);
 
-				// The same hero also goes in the "My hero" dropdown
-				const option = document.createElement('option');
-				option.value = hero.name;
-				option.textContent = hero.name;
-				myHeroSelect.append(option);
+				addPickerOption(hero.name, hero.name, heroIcon(hero.name));
 			}
+			chooseMyHero('');
 		}
 
 		// Show how many heroes are picked, and lock the rest once 6 are picked.
 		// My own hero can't also be an enemy, so its card is unticked and locked.
 		function updateSelection() {
-			const myHero = myHeroSelect.value;
 			const boxes = heroesDiv.querySelectorAll('input');
 			for (const box of boxes) {
 				if (box.value === myHero) {
@@ -236,6 +470,7 @@
 			count.textContent = picked + ' / ' + MAX_ENEMIES + ' selected';
 		}
 
+		// ---------- Results ----------
 		// One chip per reason, e.g. "Flight +3"
 		function reasonChip(reason) {
 			const chip = document.createElement('span');
@@ -250,40 +485,52 @@
 			return chip;
 		}
 
-		// One card per item: name, cost and score, then the reasons grouped by enemy hero
-		function resultCard(recommendation, rank) {
-			const card = document.createElement('div');
-			card.className = 'result';
+		function cell(className, text) {
+			const span = document.createElement('span');
+			span.className = className;
+			span.textContent = text;
+			return span;
+		}
 
-			const head = document.createElement('div');
-			head.className = 'result-head';
-			const rankSpan = document.createElement('span');
-			rankSpan.className = 'rank';
-			rankSpan.textContent = '#' + rank;
-			const name = document.createElement('span');
-			name.className = 'item-name';
-			name.textContent = recommendation.item;
-			const cost = document.createElement('span');
-			cost.className = 'cost';
-			cost.textContent = recommendation.cost.toLocaleString() + ' souls';
-			const score = document.createElement('span');
-			score.className = 'score';
-			score.textContent = recommendation.score;
-			head.append(rankSpan, name, cost, score);
-			card.append(head);
+		// One row per item: rank, icon, name and cost, reasons grouped by hero, score
+		function resultRow(recommendation, rank) {
+			const row = document.createElement('div');
+			row.className = 'result';
 
+			const text = document.createElement('div');
+			text.className = 'item-text';
+			text.append(
+				cell('item-name', recommendation.item),
+				cell('cost', recommendation.cost.toLocaleString() + ' souls')
+			);
+
+			const reasons = document.createElement('div');
+			reasons.className = 'reasons';
 			const byHero = Map.groupBy(recommendation.reasons, reason => reason.hero);
-			for (const [hero, reasons] of byHero) {
-				const row = document.createElement('div');
-				row.className = 'hero-reasons';
-				const heroName = document.createElement('span');
-				heroName.className = 'hero-name';
+			for (const [hero, heroReasons] of byHero) {
+				const line = document.createElement('div');
+				line.className = 'hero-reasons';
 				// Synergy reasons are about my own hero, not an enemy
-				heroName.textContent = reasons[0].kind === 'synergy' ? hero + ' (you)' : hero;
-				row.append(portrait(hero, true), heroName, ...reasons.map(reasonChip));
-				card.append(row);
+				const label = heroReasons[0].kind === 'synergy' ? hero + ' (you)' : hero;
+				line.append(heroIcon(hero), cell('hero-name', label), ...heroReasons.map(reasonChip));
+				reasons.append(line);
 			}
-			return card;
+
+			row.append(
+				cell('rank', '#' + rank),
+				itemIcon(recommendation.item),
+				text,
+				reasons,
+				cell('score', recommendation.score)
+			);
+			return row;
+		}
+
+		function resultsHeader() {
+			const head = document.createElement('div');
+			head.className = 'results-head';
+			head.append(cell('', ''), cell('', ''), cell('', 'Item'), cell('', 'Why'), cell('right', 'Score'));
+			return head;
 		}
 
 		// Send the picked heroes to GET /api/recommendations and show the results
@@ -297,21 +544,22 @@
 			}
 
 			const params = new URLSearchParams({ enemies: enemies.join(',') });
-			const myHero = myHeroSelect.value;
 			if (myHero) {
 				params.set('myHero', myHero);
 			}
 			const response = await fetch('/api/recommendations?' + params);
 			const recommendations = await response.json();
 
+			if (recommendations.length > 0) {
+				results.append(resultsHeader());
+			}
 			recommendations.forEach((recommendation, index) => {
-				results.append(resultCard(recommendation, index + 1));
+				results.append(resultRow(recommendation, index + 1));
 			});
 			message.textContent = recommendations.length + ' items ranked against ' + enemies.join(', ')
 				+ (myHero ? ', playing as ' + myHero : '');
 		}
 
-		myHeroSelect.addEventListener('change', updateSelection);
 		document.getElementById('recommend').addEventListener('click', recommend);
 		loadHeroes();
 	</script>
